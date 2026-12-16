@@ -1,0 +1,1835 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rupiah Tracker: 1997–2026</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-white: #ffffff;
+            --text-primary: #202124;
+            --text-secondary: #70757a;
+            --border-light: #dadce0;
+            --grid-line: #eceff1;
+            --red-main: #ea4335;
+            --red-dark: #d93025;
+            --red-border: #c5221f;
+            --green-main: #34a853;
+            --green-dark: #188038;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-white);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            color: var(--text-primary);
+            touch-action: manipulation;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: var(--bg-white);
+        }
+
+        canvas#gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* =========================================================
+           TOP-LEFT GOOGLE FINANCE HEADER HUD
+           ========================================================= */
+        #finance-header {
+            position: absolute;
+            top: 14px;
+            left: 18px;
+            z-index: 10;
+            pointer-events: none;
+            max-width: min(460px, 60vw);
+            background: rgba(255, 255, 255, 0.86);
+            backdrop-filter: blur(4px);
+            padding: 6px 10px 8px 6px;
+            border-radius: 10px;
+        }
+
+        .fh-sub-top {
+            font-size: clamp(0.75rem, 1.5vw, 0.9rem);
+            color: var(--text-secondary);
+            font-weight: 400;
+            margin-bottom: 2px;
+        }
+
+        .fh-rate {
+            font-size: clamp(1.25rem, 3.2vw, 2rem);
+            font-weight: 500;
+            color: var(--text-primary);
+            letter-spacing: -0.5px;
+            line-height: 1.15;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .fh-change {
+            font-size: clamp(0.78rem, 1.6vw, 0.92rem);
+            font-weight: 600;
+            margin-top: 3px;
+            color: var(--red-dark);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .fh-change.positive {
+            color: var(--green-dark);
+        }
+
+        .fh-rate.surge-text {
+            color: var(--red-dark);
+            animation: surgePulse 0.45s ease-in-out infinite alternate;
+        }
+
+        .fh-change.surge-badge {
+            display: inline-block;
+            background: rgba(234, 67, 53, 0.14);
+            padding: 2px 8px;
+            border-radius: 6px;
+            animation: surgePulse 0.45s ease-in-out infinite alternate;
+        }
+
+        @keyframes surgePulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.045); }
+        }
+
+        .fh-meta {
+            font-size: clamp(0.7rem, 1.3vw, 0.8rem);
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        /* =========================================================
+           TOP-CENTER SCORE & VOLATILITY ALERT
+           ========================================================= */
+        #center-hud {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 12;
+            pointer-events: none;
+            text-align: center;
+            width: 90%;
+            max-width: 520px;
+        }
+
+        #score-display {
+            font-size: clamp(2.2rem, 5.5vw, 3.4rem);
+            font-weight: 900;
+            color: var(--text-primary);
+            line-height: 1.05;
+            font-variant-numeric: tabular-nums;
+            text-shadow:
+                -3px -3px 0 #fff,
+                 3px -3px 0 #fff,
+                -3px  3px 0 #fff,
+                 3px  3px 0 #fff,
+                 0px  3px 0 #fff,
+                 0px -3px 0 #fff,
+                 3px  0px 0 #fff,
+                -3px  0px 0 #fff,
+                 0px  4px 10px rgba(0,0,0,0.12);
+        }
+
+        #volatility-alert {
+            margin-top: 4px;
+            font-size: clamp(0.85rem, 2vw, 1.12rem);
+            font-weight: 800;
+            color: var(--red-dark);
+            opacity: 0;
+            transform: translateY(-4px);
+            transition: opacity 0.25s ease, transform 0.25s ease;
+            text-shadow:
+                -2px -2px 0 #fff,
+                 2px -2px 0 #fff,
+                -2px  2px 0 #fff,
+                 2px  2px 0 #fff,
+                 0px  2px 6px rgba(255,255,255,0.95);
+        }
+
+        #volatility-alert.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* =========================================================
+           TOP-RIGHT CONTROLS & LIVE YEAR GRAPH (1997-2026)
+           ========================================================= */
+        #top-right-area {
+            position: absolute;
+            top: 14px;
+            right: 74px; /* Leaves room for right Y-axis labels */
+            z-index: 15;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+        }
+
+        @media (max-width: 640px) {
+            #top-right-area {
+                right: 12px;
+                top: 10px;
+            }
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .icon-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 1.5px solid var(--border-light);
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+            transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+        }
+
+        .icon-btn:hover {
+            background: #f8f9fa;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+        }
+
+        .icon-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Mini Year Graph Panel (1997 - 2026) */
+        #year-graph-card {
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid var(--border-light);
+            border-radius: 12px;
+            padding: 8px 10px 6px;
+            width: 210px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+            pointer-events: none;
+        }
+
+        @media (max-width: 640px) {
+            #year-graph-card {
+                width: 152px;
+                padding: 6px 8px 4px;
+            }
+        }
+
+        .yg-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+            font-size: 0.68rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .yg-current-badge {
+            color: var(--red-dark);
+            font-weight: 700;
+            background: rgba(234, 67, 53, 0.1);
+            padding: 1px 6px;
+            border-radius: 999px;
+        }
+
+        canvas#yearGraphCanvas {
+            display: block;
+            width: 100%;
+            height: 54px;
+        }
+
+        .yg-footer {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.62rem;
+            color: var(--text-secondary);
+            margin-top: 2px;
+            font-weight: 500;
+        }
+
+        /* =========================================================
+           MODALS (START, PAUSE, GAME OVER) - GOOGLE FINANCE STYLE
+           ========================================================= */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.78);
+            backdrop-filter: blur(5px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            z-index: 30;
+        }
+
+        .overlay.hidden {
+            display: none;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 440px;
+            background: #ffffff;
+            border: 1px solid var(--border-light);
+            border-radius: 16px;
+            padding: 24px 22px;
+            box-shadow: 0 10px 30px rgba(32, 33, 36, 0.12);
+            text-align: center;
+        }
+
+        .modal-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--red-dark);
+            background: rgba(234, 67, 53, 0.1);
+            padding: 4px 12px;
+            border-radius: 999px;
+            margin-bottom: 10px;
+        }
+
+        .modal-title {
+            font-size: 1.55rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 6px;
+            letter-spacing: -0.4px;
+        }
+
+        .modal-desc {
+            font-size: 0.88rem;
+            color: var(--text-secondary);
+            line-height: 1.5;
+            margin-bottom: 18px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .stat-box {
+            background: #f8f9fa;
+            border: 1px solid #e8eaed;
+            border-radius: 10px;
+            padding: 10px 8px;
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            margin-bottom: 3px;
+            font-weight: 600;
+        }
+
+        .stat-value {
+            font-size: 1.08rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-value.red {
+            color: var(--red-dark);
+        }
+
+        .summary-graph-wrap {
+            background: #fafafa;
+            border: 1px solid #e8eaed;
+            border-radius: 10px;
+            padding: 10px;
+            margin-bottom: 18px;
+            text-align: left;
+        }
+
+        .summary-graph-title {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        canvas#summaryCanvas {
+            display: block;
+            width: 100%;
+            height: 74px;
+        }
+
+        .btn-primary {
+            width: 100%;
+            padding: 13px 20px;
+            border: none;
+            border-radius: 10px;
+            background: var(--red-main);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.98rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.15s ease, transform 0.1s ease;
+            box-shadow: 0 2px 8px rgba(234, 67, 53, 0.3);
+        }
+
+        .btn-primary:hover {
+            background: var(--red-dark);
+        }
+
+        .btn-primary:active {
+            transform: scale(0.98);
+        }
+
+        .btn-secondary {
+            width: 100%;
+            padding: 10px 18px;
+            margin-top: 8px;
+            border: 1px solid var(--border-light);
+            border-radius: 10px;
+            background: #ffffff;
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .btn-secondary:hover {
+            background: #f1f3f4;
+        }
+
+        .hint-text {
+            margin-top: 12px;
+            font-size: 0.76rem;
+            color: var(--text-secondary);
+        }
+
+        .audio-custom-row {
+            margin-top: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            font-size: 0.74rem;
+            color: var(--text-secondary);
+        }
+
+        .btn-mini {
+            padding: 5px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border-light);
+            background: #f8f9fa;
+            color: var(--text-primary);
+            font-family: inherit;
+            font-size: 0.72rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background 0.15s ease;
+        }
+
+        .btn-mini:hover {
+            background: #e8eaed;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- Main Fullscreen Chart Canvas -->
+        <canvas id="gameCanvas"></canvas>
+        <!-- Hidden File Input for Custom Game Over MP3 -->
+        <input type="file" id="custom-mp3-input" accept="audio/*" style="display:none">
+
+        <!-- Top-Left Google Finance Header HUD -->
+        <div id="finance-header">
+            <div class="fh-sub-top">1 US Dollar equals</div>
+            <div class="fh-rate" id="hud-rate">2,450.00 Indonesian Rupiah</div>
+            <div class="fh-change" id="hud-change">+0.00 (0.00%) ↑ vs 1997</div>
+            <div class="fh-meta" id="hud-meta">1 Jan 1997 · Pra-Krisis · Rupiah tracker</div>
+        </div>
+
+        <!-- Top-Center Score & Volatility Alert -->
+        <div id="center-hud">
+            <div id="score-display">0</div>
+            <div id="volatility-alert">Volatile market! Some candles are moving</div>
+        </div>
+
+        <!-- Top-Right Controls + Live Historical Year Graph (1997-2026) -->
+        <div id="top-right-area">
+            <div class="control-row">
+                <button id="mute-btn" class="icon-btn" title="Suara On/Off" aria-label="Suara">
+                    <svg id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <svg id="icon-sound-off" style="display:none" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                </button>
+                <button id="pause-btn" class="icon-btn" title="Pause (P / Esc)" aria-label="Pause">
+                    <svg id="icon-pause" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                        <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                        <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                    </svg>
+                    <svg id="icon-play" style="display:none" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                        <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Live Historical Year Graph (1997-2026) -->
+            <div id="year-graph-card">
+                <div class="yg-header">
+                    <span>Grafik Tahun</span>
+                    <span class="yg-current-badge" id="yg-year-badge">1997</span>
+                </div>
+                <canvas id="yearGraphCanvas"></canvas>
+                <div class="yg-footer">
+                    <span>1997</span>
+                    <span>2008</span>
+                    <span>2020</span>
+                    <span>2026</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Start Overlay -->
+        <div id="start-overlay" class="overlay">
+            <div class="modal-card">
+                <div class="modal-badge">● LIVE USD/IDR TRACKER</div>
+                <h1 class="modal-title">Rupiah Tracker: 1997–2026</h1>
+                <p class="modal-desc">
+                    Terbang melintasi sejarah kurs Rupiah terhadap Dolar AS dari tahun <strong>1997</strong> hingga <strong>2026+</strong>. Hindari candlestick pasar dan bertahan saat volatilitas meningkat!
+                </p>
+
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-label">Skor Tertinggi</div>
+                        <div class="stat-value" id="start-best-score">0</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">Tahun Tertinggi</div>
+                        <div class="stat-value red" id="start-best-year">1997</div>
+                    </div>
+                </div>
+
+                <button id="btn-start" class="btn-primary">Klik / Spasi untuk Mulai</button>
+                <div class="hint-text">
+                    <strong>Kontrol:</strong> Klik, Sentuh, <strong>Spasi</strong>, atau <strong>Panah Atas</strong> untuk naik · <strong>P</strong> untuk Pause · 1 Candle = 15 Hari
+                </div>
+                <div class="audio-custom-row">
+                    <button type="button" class="btn-mini btn-load-mp3">🎵 Muat MP3 Custom</button>
+                    <a class="btn-mini" href="https://www.myinstants.com/en/instant/hey-antek-antek-asing-prabowo-50390/?utm_source=copy&utm_medium=share" target="_blank" rel="noopener noreferrer">🔗 Sumber Sound MyInstants</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pause Overlay -->
+        <div id="pause-overlay" class="overlay hidden">
+            <div class="modal-card">
+                <div class="modal-badge">PAUSED</div>
+                <h2 class="modal-title">Pasar Dijeda</h2>
+                <p class="modal-desc">Tekan <strong>P</strong>, <strong>Esc</strong>, atau tombol di bawah untuk melanjutkan.</p>
+                <button id="btn-resume" class="btn-primary">Lanjutkan</button>
+                <button id="btn-pause-restart" class="btn-secondary">Ulangi dari 1997 (R)</button>
+            </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="gameover-overlay" class="overlay hidden">
+            <div class="modal-card">
+                <div class="modal-badge">MARKET CRASH</div>
+                <h2 class="modal-title">Margin Call!</h2>
+                <p class="modal-desc" id="go-subtitle">Perjalanan kurs berakhir di tengah volatilitas pasar.</p>
+
+                <div class="stats-grid">
+                    <div class="stat-box">
+                        <div class="stat-label">Skor Akhir</div>
+                        <div class="stat-value" id="go-score">0</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">Tahun Tercapai</div>
+                        <div class="stat-value red" id="go-year">1997</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">Kurs Tertinggi</div>
+                        <div class="stat-value" id="go-peak">Rp 2,450</div>
+                    </div>
+                    <div class="stat-box">
+                        <div class="stat-label">Best Score / Tahun</div>
+                        <div class="stat-value" id="go-best">0 · 1997</div>
+                    </div>
+                </div>
+
+                <div class="summary-graph-wrap">
+                    <div class="summary-graph-title">
+                        <span>Grafik Perjalanan Tahun (1997–2026)</span>
+                        <span id="summary-range-label" style="color:var(--red-dark)">1997 → 1997</span>
+                    </div>
+                    <canvas id="summaryCanvas"></canvas>
+                </div>
+
+                <button id="btn-restart" class="btn-primary">Main Lagi (Spasi / R)</button>
+                <div class="audio-custom-row">
+                    <button type="button" class="btn-mini btn-load-mp3">🎵 Muat MP3 Custom</button>
+                    <a class="btn-mini" href="https://www.myinstants.com/en/instant/hey-antek-antek-asing-prabowo-50390/?utm_source=copy&utm_medium=share" target="_blank" rel="noopener noreferrer">🔗 Sumber MyInstants</a>
+                    <span id="mp3-status-label" style="width:100%;font-size:0.68rem;color:#70757a;"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * =====================================================================
+         * RUPIAH TRACKER: 1997–2026
+         * Google Finance Light-Mode Style + Flappy Bird + Geometry Dash Speed
+         * =====================================================================
+         */
+
+        // =====================================================================
+        // 1. HISTORICAL USD/IDR DATA TABLE (1997 - 2026)
+        // =====================================================================
+        const HISTORICAL_YEARS = [
+            { year: 1997, rate: 2450,  era: "Pra-Krisis",      volatile: false, alert: "" },
+            { year: 1998, rate: 14800, era: "Krismon!",        volatile: true,  alert: "Krismon 1998! Volatilitas ekstrem!" },
+            { year: 1999, rate: 7850,  era: "Rebound",         volatile: false, alert: "" },
+            { year: 2000, rate: 8420,  era: "Pemulihan",       volatile: false, alert: "" },
+            { year: 2001, rate: 10260, era: "Tekanan Politik", volatile: true,  alert: "Volatile market! Some candles are moving" },
+            { year: 2002, rate: 9310,  era: "Stabilisasi",     volatile: false, alert: "" },
+            { year: 2003, rate: 8570,  era: "Penguatan",       volatile: false, alert: "" },
+            { year: 2004, rate: 8930,  era: "Konsolidasi",     volatile: false, alert: "" },
+            { year: 2005, rate: 9700,  era: "Kenaikan BBM",    volatile: true,  alert: "Volatile market! Some candles are moving" },
+            { year: 2006, rate: 9160,  era: "Stabil",          volatile: false, alert: "" },
+            { year: 2007, rate: 9140,  era: "Boom Komoditas",  volatile: false, alert: "" },
+            { year: 2008, rate: 10950, era: "Krisis Global",   volatile: true,  alert: "Krisis Global 2008! Some candles are moving" },
+            { year: 2009, rate: 9400,  era: "Pemulihan Cepat", volatile: false, alert: "" },
+            { year: 2010, rate: 9080,  era: "Ekspansi",        volatile: false, alert: "" },
+            { year: 2011, rate: 8770,  era: "Rupiah Kuat",     volatile: false, alert: "" },
+            { year: 2012, rate: 9380,  era: "Defisit Neraca",  volatile: false, alert: "" },
+            { year: 2013, rate: 12180, era: "Taper Tantrum",   volatile: true,  alert: "Taper Tantrum! Some candles are moving" },
+            { year: 2014, rate: 12440, era: "Transisi",        volatile: true,  alert: "" },
+            { year: 2015, rate: 13790, era: "Devaluasi Yuan",  volatile: true,  alert: "Volatile market! Some candles are moving" },
+            { year: 2016, rate: 13430, era: "Tax Amnesty",     volatile: false, alert: "" },
+            { year: 2017, rate: 13540, era: "Stabil",          volatile: false, alert: "" },
+            { year: 2018, rate: 14480, era: "Perang Dagang",   volatile: true,  alert: "Perang Dagang! Some candles are moving" },
+            { year: 2019, rate: 13900, era: "Reda",            volatile: false, alert: "" },
+            { year: 2020, rate: 14900, era: "Pandemi COVID",   volatile: true,  alert: "Pandemi 2020! Volatile market!" },
+            { year: 2021, rate: 14270, era: "Pemulihan",       volatile: false, alert: "" },
+            { year: 2022, rate: 15570, era: "Suku Bunga Fed",  volatile: true,  alert: "Volatile market! Some candles are moving" },
+            { year: 2023, rate: 15410, era: "Tahan Suku Bunga",volatile: true,  alert: "" },
+            { year: 2024, rate: 16160, era: "Tekanan Global",  volatile: true,  alert: "Volatile market! Some candles are moving" },
+            { year: 2025, rate: 16850, era: "Transisi 2025",   volatile: true,  alert: "Speed Up! Memasuki 2025!" },
+            { year: 2026, rate: 18250, era: "Mode Ekstrem",    volatile: true,  alert: "Speed Up! Memasuki Tahun 2026!" }
+        ];
+
+        function getYearData(index) {
+            if (index < HISTORICAL_YEARS.length) {
+                return HISTORICAL_YEARS[index];
+            }
+            const extra = index - (HISTORICAL_YEARS.length - 1);
+            return {
+                year: 2026 + extra,
+                rate: 18250 + extra * 650,
+                era: "Endless Mode",
+                volatile: true,
+                alert: "Endless Market! Extreme volatility!"
+            };
+        }
+
+        // Interpolated historical rate for smooth 15-day progression (24 steps = 1 year)
+        const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+        function getStepDateInfo(stepIdx) {
+            const safeStep = Math.max(0, stepIdx);
+            const yearIdx = Math.floor(safeStep / 24);
+            const stepInYear = safeStep % 24;
+            const monthIdx = Math.floor(stepInYear / 2);
+            const day = (stepInYear % 2 === 0) ? 1 : 16;
+            const yrObj = getYearData(yearIdx);
+            const shortYear = String(yrObj.year).slice(-2);
+            const isNewYear = (monthIdx === 0 && day === 1);
+            return {
+                yearIdx,
+                year: yrObj.year,
+                era: yrObj.era,
+                volatile: yrObj.volatile,
+                alert: yrObj.alert,
+                monthIdx,
+                day,
+                isNewYear,
+                shortLabel: `${day} ${MONTH_NAMES[monthIdx]} '${shortYear}`,
+                fullDate: `${day} ${MONTH_NAMES[monthIdx]} ${yrObj.year}`
+            };
+        }
+
+        function getInterpolatedRate(stepFloat) {
+            const yrFloat = Math.max(0, stepFloat / 24);
+            const idx0 = Math.floor(yrFloat);
+            const frac = yrFloat - idx0;
+            const r0 = getYearData(idx0).rate;
+            const r1 = getYearData(idx0 + 1).rate;
+            return r0 + (r1 - r0) * frac;
+        }
+
+        // =====================================================================
+        // 2. WEB AUDIO API + MYINSTANTS GAME OVER SOUND ENGINE
+        // =====================================================================
+        const MYINSTANTS_URLS = [
+            'https://www.myinstants.com/media/sounds/hey-antek-antek-asing-prabowo.mp3',
+            'https://www.myinstants.com/media/sounds/hey-antek-antek-asing-prabowo-50390.mp3',
+            'https://www.myinstants.com/media/sounds/antek-antek-asing-prabowo.mp3'
+        ];
+
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.customAudioUrl = null;
+                this.gameOverAudio = null;
+                this.unlocked = false;
+                this.preloadGameOverAudio();
+            }
+            preloadGameOverAudio() {
+                const audio = new Audio();
+                audio.preload = 'auto';
+                audio.src = this.customAudioUrl || MYINSTANTS_URLS[0];
+                this.gameOverAudio = audio;
+            }
+            setCustomAudioFile(file) {
+                if (!file) return;
+                if (this.customAudioUrl) URL.revokeObjectURL(this.customAudioUrl);
+                this.customAudioUrl = URL.createObjectURL(file);
+                this.gameOverAudio = new Audio(this.customAudioUrl);
+                this.gameOverAudio.preload = 'auto';
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+                // Unlock HTML5 Audio on first user gesture
+                if (!this.unlocked && this.gameOverAudio) {
+                    this.unlocked = true;
+                    const a = this.gameOverAudio;
+                    const prevVol = a.volume;
+                    a.volume = 0;
+                    const p = a.play();
+                    if (p && typeof p.then === 'function') {
+                        p.then(() => {
+                            a.pause();
+                            a.currentTime = 0;
+                            a.volume = prevVol;
+                        }).catch(() => {
+                            a.volume = prevVol;
+                        });
+                    }
+                }
+            }
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.muted && this.gameOverAudio) {
+                    this.gameOverAudio.pause();
+                    this.gameOverAudio.currentTime = 0;
+                }
+                return this.muted;
+            }
+            playFlap() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(340, now);
+                osc.frequency.exponentialRampToValueAtTime(520, now + 0.08);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            }
+            playScore() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(660, now);
+                osc.frequency.setValueAtTime(880, now + 0.06);
+                gain.gain.setValueAtTime(0.07, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.17);
+            }
+            playNewYear() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                [523.25, 659.25, 783.99].forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+                    gain.gain.setValueAtTime(0.08, now + idx * 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.06);
+                    osc.stop(now + idx * 0.06 + 0.19);
+                });
+            }
+            playCrashFallback() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(42, now + 0.25);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.28);
+            }
+            playCrash() {
+                if (this.muted) return;
+                const sources = this.customAudioUrl ? [this.customAudioUrl] : MYINSTANTS_URLS;
+                let idx = 0;
+
+                const tryPlay = () => {
+                    if (idx >= sources.length) {
+                        this.playCrashFallback();
+                        return;
+                    }
+                    const audio = (idx === 0 && this.gameOverAudio) ? this.gameOverAudio : new Audio(sources[idx]);
+                    if (audio.src !== sources[idx]) audio.src = sources[idx];
+                    audio.currentTime = 0;
+                    audio.volume = 1.0;
+
+                    const playPromise = audio.play();
+                    if (playPromise && typeof playPromise.catch === 'function') {
+                        playPromise.catch(() => {
+                            idx++;
+                            tryPlay();
+                        });
+                    }
+                };
+                tryPlay();
+            }
+            playSurgeAlarm() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(440, now + 0.16);
+                gain.gain.setValueAtTime(0.06, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.19);
+            }
+        }
+
+        const sound = new SoundEngine();
+
+        // =====================================================================
+        // 3. DOM REFERENCES & CANVAS SETUP
+        // =====================================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const ygCanvas = document.getElementById('yearGraphCanvas');
+        const ygCtx = ygCanvas.getContext('2d');
+        const ygYearBadge = document.getElementById('yg-year-badge');
+
+        const summaryCanvas = document.getElementById('summaryCanvas');
+        const summaryCtx = summaryCanvas.getContext('2d');
+
+        const hudRateEl = document.getElementById('hud-rate');
+        const hudChangeEl = document.getElementById('hud-change');
+        const hudMetaEl = document.getElementById('hud-meta');
+        const scoreDisplayEl = document.getElementById('score-display');
+        const alertEl = document.getElementById('volatility-alert');
+
+        const startOverlay = document.getElementById('start-overlay');
+        const pauseOverlay = document.getElementById('pause-overlay');
+        const gameoverOverlay = document.getElementById('gameover-overlay');
+
+        const startBestScoreEl = document.getElementById('start-best-score');
+        const startBestYearEl = document.getElementById('start-best-year');
+
+        const goScoreEl = document.getElementById('go-score');
+        const goYearEl = document.getElementById('go-year');
+        const goPeakEl = document.getElementById('go-peak');
+        const goBestEl = document.getElementById('go-best');
+        const summaryRangeLabel = document.getElementById('summary-range-label');
+
+        const iconSoundOn = document.getElementById('icon-sound-on');
+        const iconSoundOff = document.getElementById('icon-sound-off');
+        const iconPause = document.getElementById('icon-pause');
+        const iconPlay = document.getElementById('icon-play');
+
+        let W = window.innerWidth;
+        let H = window.innerHeight;
+        let RIGHT_AXIS_W = 64;
+        let BOTTOM_AXIS_H = 38;
+        let TOP_SAFE_Y = 0;
+
+        function resizeAll() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            W = window.innerWidth;
+            H = window.innerHeight;
+            RIGHT_AXIS_W = W < 640 ? 52 : 68;
+            BOTTOM_AXIS_H = 38;
+            TOP_SAFE_Y = 0;
+
+            canvas.width = Math.floor(W * dpr);
+            canvas.height = Math.floor(H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Resize mini year graph canvas
+            const ygRect = ygCanvas.getBoundingClientRect();
+            if (ygRect.width > 0) {
+                ygCanvas.width = Math.floor(ygRect.width * dpr);
+                ygCanvas.height = Math.floor(ygRect.height * dpr);
+                ygCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+            drawYearGraph();
+        }
+
+        window.addEventListener('resize', resizeAll);
+
+        // =====================================================================
+        // 4. GAME STATE & PERSISTENCE
+        // =====================================================================
+        const LS_SCORE = 'rupiah_tracker_best_score_v2';
+        const LS_YEAR = 'rupiah_tracker_best_year_v2';
+
+        let bestScore = parseInt(localStorage.getItem(LS_SCORE) || '0', 10);
+        let bestYear = parseInt(localStorage.getItem(LS_YEAR) || '1997', 10);
+
+        let gameState = 'START'; // START, PLAYING, PAUSED, GAMEOVER
+        let score = 0; // Each score = 1 candlestick = 15 days
+        let currentYearIdx = 0;
+        let peakRate = 2450;
+        let alertTimer = 0;
+        let lastTime = 0;
+        let pulsePhase = 0;
+
+        // Rupiah Crash / Surge Visual Effects State
+        let surgeActiveTimer = 0;
+        let shakeIntensity = 0;
+        let vignetteAlpha = 0;
+        let ripples = [];
+        let surgeParticles = [];
+
+        // Smoothly interpolated Y-axis center rate & span
+        let displayCenterRate = 2450;
+        let displaySpanRate = 400; // Total vertical range in Rupiah
+
+        // Player (Google Finance Red Dot) - Relaxed Classic Flappy Bird Feel
+        const player = {
+            x: 160,
+            y: 300,
+            r: 8,
+            vy: 0,
+            gravity: 1020,
+            jumpForce: -365,
+            trail: []
+        };
+
+        // Obstacles & X-Axis Year Markers
+        let candles = [];
+        let yearMarkers = [];
+        let spawnTimer = 0;
+        let candlesSpawnedCount = 0;
+
+        function updateBestUI() {
+            startBestScoreEl.textContent = bestScore.toLocaleString('en-US');
+            startBestYearEl.textContent = bestYear;
+        }
+        updateBestUI();
+
+        // =====================================================================
+        // 5. FORMATTING & MATH HELPERS
+        // =====================================================================
+        function formatRate(val, decimals = 2) {
+            return val.toLocaleString('en-US', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        function lerp(a, b, t) {
+            return a + (b - a) * t;
+        }
+
+        function yToRate(y) {
+            const chartH = H - BOTTOM_AXIS_H;
+            const norm = 1 - (y / chartH); // 1 at top, 0 at bottom baseline
+            return displayCenterRate + (norm - 0.5) * displaySpanRate;
+        }
+
+        function showAlert(msg, duration = 2.6) {
+            if (!msg) return;
+            alertEl.textContent = msg;
+            alertEl.classList.add('show');
+            alertTimer = duration;
+        }
+
+        function triggerSurgeEffect(alertMsg) {
+            surgeActiveTimer = 3.2;
+            shakeIntensity = 7;
+            vignetteAlpha = 0.42;
+            sound.playSurgeAlarm();
+            if (alertMsg) showAlert(alertMsg, 3.0);
+
+            // Expanding red shockwave rings from player dot
+            ripples.push({ x: player.x, y: player.y, r: player.r + 4, alpha: 0.85, speed: 180 });
+            ripples.push({ x: player.x, y: player.y, r: player.r + 12, alpha: 0.55, speed: 240 });
+
+            // Rising red up-arrow particles (↑)
+            for (let i = 0; i < 14; i++) {
+                surgeParticles.push({
+                    x: Math.random() * (W - RIGHT_AXIS_W),
+                    y: (H - BOTTOM_AXIS_H) * (0.35 + Math.random() * 0.6),
+                    vy: -(75 + Math.random() * 110),
+                    alpha: 0.9,
+                    size: 14 + Math.random() * 10
+                });
+            }
+        }
+
+        // =====================================================================
+        // 6. GAME LIFECYCLE (START, PAUSE, FLAP, GAMEOVER)
+        // =====================================================================
+        function resetGame() {
+            score = 0;
+            currentYearIdx = 0;
+            peakRate = HISTORICAL_YEARS[0].rate;
+            displayCenterRate = HISTORICAL_YEARS[0].rate;
+            displaySpanRate = 360;
+            candles = [];
+            yearMarkers = [];
+            candlesSpawnedCount = 0;
+            spawnTimer = 0.85;
+            alertTimer = 0;
+            surgeActiveTimer = 0;
+            shakeIntensity = 0;
+            vignetteAlpha = 0;
+            ripples = [];
+            surgeParticles = [];
+            alertEl.classList.remove('show');
+            hudRateEl.classList.remove('surge-text');
+            hudChangeEl.classList.remove('surge-badge');
+
+            player.x = Math.max(76, Math.min(220, (W - RIGHT_AXIS_W) * 0.25));
+            player.y = (H - BOTTOM_AXIS_H) * 0.5;
+            player.vy = -175;
+            player.trail = [];
+
+            // Seed initial trail from left edge to player
+            for (let x = 0; x <= player.x; x += 12) {
+                player.trail.push({ x, y: player.y });
+            }
+
+            // Seed initial X-axis marker (1 Jan 1997)
+            yearMarkers.push({
+                x: player.x,
+                label: "1997",
+                subLabel: "1 Jan",
+                major: true,
+                isNewYear: true
+            });
+
+            scoreDisplayEl.textContent = '0';
+            updateHeaderHUD();
+            drawYearGraph();
+        }
+
+        function startGame() {
+            sound.init();
+            resetGame();
+            gameState = 'PLAYING';
+            startOverlay.classList.add('hidden');
+            pauseOverlay.classList.add('hidden');
+            gameoverOverlay.classList.add('hidden');
+            updatePauseIcon();
+        }
+
+        function togglePause() {
+            if (gameState === 'PLAYING') {
+                gameState = 'PAUSED';
+                pauseOverlay.classList.remove('hidden');
+                updatePauseIcon();
+            } else if (gameState === 'PAUSED') {
+                gameState = 'PLAYING';
+                pauseOverlay.classList.add('hidden');
+                lastTime = performance.now();
+                updatePauseIcon();
+            }
+        }
+
+        function updatePauseIcon() {
+            const isPaused = gameState === 'PAUSED';
+            iconPause.style.display = isPaused ? 'none' : 'block';
+            iconPlay.style.display = isPaused ? 'block' : 'none';
+        }
+
+        function flap() {
+            if (gameState === 'START') {
+                startGame();
+                return;
+            }
+            if (gameState !== 'PLAYING') return;
+            player.vy = player.jumpForce;
+            sound.playFlap();
+        }
+
+        function triggerGameOver() {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            sound.playCrash();
+
+            const curYearObj = getYearData(currentYearIdx);
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(LS_SCORE, String(bestScore));
+            }
+            if (curYearObj.year > bestYear) {
+                bestYear = curYearObj.year;
+                localStorage.setItem(LS_YEAR, String(bestYear));
+            }
+            updateBestUI();
+
+            goScoreEl.textContent = score.toLocaleString('en-US');
+            goYearEl.textContent = `${curYearObj.year} (${curYearObj.era})`;
+            goPeakEl.textContent = `Rp ${formatRate(peakRate, 0)}`;
+            goBestEl.textContent = `${bestScore} · ${bestYear}`;
+            summaryRangeLabel.textContent = `1997 → ${curYearObj.year}`;
+
+            gameoverOverlay.classList.remove('hidden');
+            requestAnimationFrame(() => drawSummaryGraph());
+        }
+
+        // =====================================================================
+        // 7. INPUT LISTENERS
+        // =====================================================================
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp') {
+                e.preventDefault();
+                if (gameState === 'GAMEOVER') {
+                    startGame();
+                } else {
+                    flap();
+                }
+            } else if (e.code === 'KeyP' || e.code === 'Escape') {
+                if (gameState === 'PLAYING' || gameState === 'PAUSED') {
+                    togglePause();
+                }
+            } else if (e.code === 'KeyR') {
+                if (gameState === 'PLAYING' || gameState === 'PAUSED' || gameState === 'GAMEOVER') {
+                    startGame();
+                }
+            }
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 0) flap();
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            flap();
+        }, { passive: false });
+
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-resume').addEventListener('click', togglePause);
+        document.getElementById('btn-pause-restart').addEventListener('click', startGame);
+        document.getElementById('btn-restart').addEventListener('click', startGame);
+        document.getElementById('pause-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (gameState === 'PLAYING' || gameState === 'PAUSED') togglePause();
+        });
+
+        document.getElementById('mute-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isMuted = sound.toggleMute();
+            iconSoundOn.style.display = isMuted ? 'none' : 'block';
+            iconSoundOff.style.display = isMuted ? 'block' : 'none';
+        });
+
+        // Custom MP3 Loader (Fallback if browser blocks external MyInstants hotlink)
+        const customMp3Input = document.getElementById('custom-mp3-input');
+        const mp3StatusLabel = document.getElementById('mp3-status-label');
+        document.querySelectorAll('.btn-load-mp3').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                customMp3Input.click();
+            });
+        });
+        customMp3Input.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file) {
+                sound.setCustomAudioFile(file);
+                if (mp3StatusLabel) {
+                    mp3StatusLabel.textContent = `✓ Audio aktif: ${file.name}`;
+                    mp3StatusLabel.style.color = '#188038';
+                }
+            }
+        });
+
+        // =====================================================================
+        // 8. SPAWNING CANDLESTICKS & 15-DAY DATE MARKERS
+        // =====================================================================
+        function getCurrentSpeed() {
+            // Relaxed Flappy Bird pace with very gentle yearly speed increase
+            const yrFloat = score / 24;
+            return Math.min(285, 152 + yrFloat * 3.8);
+        }
+
+        function spawnCandle() {
+            candlesSpawnedCount++;
+            const chartH = H - BOTTOM_AXIS_H;
+
+            // 1 candlestick = 15 days (24 candlesticks = 1 year)
+            const stepIdx = candlesSpawnedCount;
+            const dateInfo = getStepDateInfo(stepIdx);
+            const targetYearIdx = dateInfo.yearIdx;
+            const yrData = getYearData(targetYearIdx);
+            const prevYrData = getYearData(Math.max(0, targetYearIdx - 1));
+
+            // Comfortable gap that narrows very gradually
+            const gapRatio = Math.max(0.28, 0.36 - targetYearIdx * 0.0022);
+            const gapH = Math.max(134, chartH * gapRatio);
+            const margin = 58;
+            const minCenter = margin + gapH / 2;
+            const maxCenter = chartH - margin - gapH / 2;
+            const gapY = minCenter + Math.random() * Math.max(20, maxCenter - minCenter);
+
+            const candleW = Math.max(44, Math.min(58, W * 0.05));
+            const spawnX = W - RIGHT_AXIS_W + 70;
+
+            const isStrengtheningYear = yrData.rate < prevYrData.rate;
+            const isGreen = isStrengtheningYear && Math.random() < 0.65;
+
+            // Moving candlesticks during volatile/crash eras (fair & smooth)
+            const isMoving = yrData.volatile && Math.random() < 0.55;
+            const moveAmp = isMoving ? Math.min(54, 24 + targetYearIdx * 0.8) : 0;
+            const moveSpeed = isMoving ? Math.min(2.4, 1.35 + targetYearIdx * 0.03) : 0;
+
+            candles.push({
+                x: spawnX,
+                w: candleW,
+                baseGapY: gapY,
+                gapY: gapY,
+                gapH: gapH,
+                isGreen: isGreen,
+                moving: isMoving,
+                moveAmp: moveAmp,
+                moveSpeed: moveSpeed,
+                phase: Math.random() * Math.PI * 2,
+                passed: false,
+                stepIdx: stepIdx,
+                yearIdx: targetYearIdx
+            });
+
+            // X-axis marker for every 15-day candle; highlight New Year (1 Jan)
+            const isMajorYear = dateInfo.isNewYear && (
+                dateInfo.year === 1998 || dateInfo.year === 2008 ||
+                dateInfo.year === 2013 || dateInfo.year === 2020 ||
+                dateInfo.year === 2026 || dateInfo.year % 5 === 0
+            );
+            yearMarkers.push({
+                x: spawnX + candleW / 2,
+                label: dateInfo.isNewYear ? String(dateInfo.year) : dateInfo.shortLabel,
+                major: dateInfo.isNewYear || isMajorYear,
+                isNewYear: dateInfo.isNewYear
+            });
+        }
+
+        // =====================================================================
+        // 9. UPDATE LOOP
+        // =====================================================================
+        function update(dt) {
+            pulsePhase += dt * 4.5;
+
+            if (alertTimer > 0) {
+                alertTimer -= dt;
+                if (alertTimer <= 0) {
+                    alertEl.classList.remove('show');
+                }
+            }
+
+            // Decay surge visual effects
+            if (surgeActiveTimer > 0) {
+                surgeActiveTimer = Math.max(0, surgeActiveTimer - dt);
+                if (surgeActiveTimer === 0) {
+                    hudRateEl.classList.remove('surge-text');
+                    hudChangeEl.classList.remove('surge-badge');
+                }
+            }
+            if (shakeIntensity > 0) {
+                shakeIntensity = Math.max(0, shakeIntensity - dt * 14);
+            }
+            if (vignetteAlpha > 0) {
+                vignetteAlpha = Math.max(0, vignetteAlpha - dt * 0.32);
+            }
+
+            // Update shockwave ripples
+            for (let i = ripples.length - 1; i >= 0; i--) {
+                const rp = ripples[i];
+                rp.r += rp.speed * dt;
+                rp.alpha -= dt * 0.95;
+                if (rp.alpha <= 0) ripples.splice(i, 1);
+            }
+
+            // Update rising red arrow particles
+            for (let i = surgeParticles.length - 1; i >= 0; i--) {
+                const p = surgeParticles[i];
+                p.y += p.vy * dt;
+                p.alpha -= dt * 0.65;
+                if (p.alpha <= 0) surgeParticles.splice(i, 1);
+            }
+
+            if (gameState !== 'PLAYING') return;
+
+            const speed = getCurrentSpeed();
+            const chartH = H - BOTTOM_AXIS_H;
+
+            // Smoothly interpolate Y-axis scale to current 15-day historical rate
+            const targetRate = getInterpolatedRate(score);
+            const targetSpan = Math.max(320, Math.min(2400, targetRate * 0.055));
+            const rateLerpSpeed = surgeActiveTimer > 0 ? 5.5 : 2.2;
+            displayCenterRate = lerp(displayCenterRate, targetRate, dt * rateLerpSpeed);
+            displaySpanRate = lerp(displaySpanRate, targetSpan, dt * 2.2);
+
+            // Player Physics
+            player.vy += player.gravity * dt;
+            player.y += player.vy * dt;
+
+            // Track live rate & peak
+            const liveRate = Math.max(1000, yToRate(player.y));
+            if (liveRate > peakRate) peakRate = liveRate;
+
+            // Floor & Ceiling bounds
+            if (player.y - player.r <= TOP_SAFE_Y) {
+                player.y = TOP_SAFE_Y + player.r;
+                player.vy = 0;
+            }
+            if (player.y + player.r >= chartH) {
+                player.y = chartH - player.r;
+                triggerGameOver();
+                return;
+            }
+
+            // Update Player Area-Chart Trail
+            for (let i = 0; i < player.trail.length; i++) {
+                player.trail[i].x -= speed * dt;
+            }
+            player.trail.push({ x: player.x, y: player.y });
+            while (player.trail.length > 2 && player.trail[1].x < -20) {
+                player.trail.shift();
+            }
+
+            // Spawn Candlesticks (generous horizontal spacing for relaxed pace)
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                spawnCandle();
+                const spacingPx = Math.max(295, Math.min(365, W * 0.32));
+                spawnTimer = spacingPx / speed;
+            }
+
+            // Update X-axis Year Markers
+            for (let i = yearMarkers.length - 1; i >= 0; i--) {
+                yearMarkers[i].x -= speed * dt;
+                if (yearMarkers[i].x < -80) yearMarkers.splice(i, 1);
+            }
+
+            // Update Candlesticks & Check Collisions
+            for (let i = candles.length - 1; i >= 0; i--) {
+                const c = candles[i];
+                c.x -= speed * dt;
+
+                if (c.moving) {
+                    c.phase += c.moveSpeed * dt;
+                    const minCenter = 56 + c.gapH / 2;
+                    const maxCenter = chartH - 56 - c.gapH / 2;
+                    c.gapY = Math.max(minCenter, Math.min(maxCenter, c.baseGapY + Math.sin(c.phase) * c.moveAmp));
+                }
+
+                // Score & 15-Day Progression (24 candlesticks = 1 year)
+                if (!c.passed && c.x + c.w < player.x) {
+                    c.passed = true;
+                    score++;
+                    scoreDisplayEl.textContent = score.toLocaleString('en-US');
+
+                    const dateInfo = getStepDateInfo(score);
+                    const newYearIdx = dateInfo.yearIdx;
+                    drawYearGraph();
+
+                    if (newYearIdx > currentYearIdx) {
+                        const prevYr = getYearData(currentYearIdx);
+                        currentYearIdx = newYearIdx;
+                        const nextYr = getYearData(currentYearIdx);
+                        const rateJumpPct = ((nextYr.rate - prevYr.rate) / prevYr.rate) * 100;
+
+                        if (rateJumpPct >= 8 || nextYr.volatile) {
+                            const msg = nextYr.alert || `RUPIAH ANJLOK! Kurs ${nextYr.year} melonjak tajam!`;
+                            hudRateEl.classList.add('surge-text');
+                            hudChangeEl.classList.add('surge-badge');
+                            triggerSurgeEffect(msg);
+                        } else {
+                            sound.playNewYear();
+                        }
+                    } else {
+                        // Occasional mid-year volatility surge during crisis years
+                        const curYr = getYearData(currentYearIdx);
+                        if (curYr.volatile && score % 8 === 0) {
+                            hudRateEl.classList.add('surge-text');
+                            hudChangeEl.classList.add('surge-badge');
+                            triggerSurgeEffect("RUPIAH ANJLOK! Kurs melonjak tajam!");
+                        } else {
+                            sound.playScore();
+                        }
+                    }
+                }
+
+                // Forgiving Collision on Candlestick Body (wicks have grace margin)
+                const hitR = player.r * 0.85;
+                const topBottomY = c.gapY - c.gapH / 2;
+                const botTopY = c.gapY + c.gapH / 2;
+
+                if (player.x + hitR > c.x && player.x - hitR < c.x + c.w) {
+                    if (player.y - hitR < topBottomY || player.y + hitR > botTopY) {
+                        triggerGameOver();
+                        return;
+                    }
+                }
+
+                if (c.x + c.w < -100) {
+                    candles.splice(i, 1);
+                }
+            }
+
+            updateHeaderHUD();
+        }
+
+        function updateHeaderHUD() {
+            const liveRate = Math.max(1000, yToRate(player.y));
+            const dateInfo = getStepDateInfo(score);
+            const base1997 = HISTORICAL_YEARS[0].rate;
+            const diff = liveRate - base1997;
+            const pct = (diff / base1997) * 100;
+
+            hudRateEl.textContent = `${formatRate(liveRate, 2)} Indonesian Rupiah`;
+
+            const sign = diff >= 0 ? '+' : '';
+            const arrow = diff >= 0 ? '↑' : '↓';
+            hudChangeEl.textContent = `${sign}${formatRate(diff, 2)} (${sign}${pct.toFixed(2)}%) ${arrow} vs 1997`;
+            hudChangeEl.classList.toggle('positive', diff < 0);
+
+            hudMetaEl.textContent = `${dateInfo.fullDate} · ${dateInfo.era} · Rupiah tracker`;
+            ygYearBadge.textContent = dateInfo.year;
+        }
+
+        // =====================================================================
+        // 10. RENDER MAIN GOOGLE FINANCE CHART CANVAS
+        // =====================================================================
+        function draw() {
+            const chartW = W - RIGHT_AXIS_W;
+            const chartH = H - BOTTOM_AXIS_H;
+
+            // Apply subtle screen shake when Rupiah surges/crashes
+            ctx.save();
+            if (shakeIntensity > 0.1) {
+                const dx = (Math.random() - 0.5) * shakeIntensity * 2;
+                const dy = (Math.random() - 0.5) * shakeIntensity * 2;
+                ctx.translate(dx, dy);
+            }
+
+            // 1. Pure White Background
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-16, -16, W + 32, H + 32);
+
+            // 2. Horizontal Grid Lines & Right Y-Axis Currency Labels
+            const gridSteps = 7;
+            ctx.font = '500 11px Inter, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+
+            for (let i = 0; i <= gridSteps; i++) {
+                const y = (chartH / (gridSteps + 1)) * (i + 0.6);
+                const rateVal = yToRate(y);
+
+                ctx.strokeStyle = '#eceff1';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, Math.round(y) + 0.5);
+                ctx.lineTo(chartW, Math.round(y) + 0.5);
+                ctx.stroke();
+
+                ctx.fillStyle = '#70757a';
+                ctx.fillText(formatRate(Math.max(0, rateVal), 0), chartW + 8, y);
+            }
+
+            // 3. Vertical 15-Day / Year Transition Lines & Bottom X-Axis Labels
+            for (const m of yearMarkers) {
+                if (m.x < -50 || m.x > chartW + 30) continue;
+
+                // Subtle vertical dashed line for New Year, faint line for 15-day steps
+                ctx.save();
+                ctx.strokeStyle = m.isNewYear ? 'rgba(217, 48, 37, 0.35)' : '#f1f3f4';
+                ctx.lineWidth = m.isNewYear ? 1.5 : 1;
+                if (m.isNewYear) ctx.setLineDash([5, 4]);
+                ctx.beginPath();
+                ctx.moveTo(Math.round(m.x) + 0.5, 0);
+                ctx.lineTo(Math.round(m.x) + 0.5, chartH);
+                ctx.stroke();
+                ctx.restore();
+
+                // X-axis tick
+                ctx.strokeStyle = m.isNewYear ? '#d93025' : '#9aa0a6';
+                ctx.lineWidth = m.isNewYear ? 1.5 : 1;
+                ctx.beginPath();
+                ctx.moveTo(Math.round(m.x) + 0.5, chartH);
+                ctx.lineTo(Math.round(m.x) + 0.5, chartH + (m.isNewYear ? 7 : 5));
+                ctx.stroke();
+
+                // Date or Year label on X-axis
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                if (m.isNewYear) {
+                    ctx.fillStyle = '#d93025';
+                    ctx.font = '800 12.5px Inter, sans-serif';
+                } else {
+                    ctx.fillStyle = '#70757a';
+                    ctx.font = '500 10.5px Inter, sans-serif';
+                }
+                ctx.fillText(m.label, m.x, chartH + 9);
+            }
+
+            // 4. Player Live Area-Chart Trail (Clipped to Chart Area)
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(0, 0, chartW, chartH);
+            ctx.clip();
+
+            if (player.trail.length > 1) {
+                // Soft vertical red gradient fill under the curve
+                const areaGrad = ctx.createLinearGradient(0, 0, 0, chartH);
+                areaGrad.addColorStop(0, 'rgba(234, 67, 53, 0.14)');
+                areaGrad.addColorStop(1, 'rgba(234, 67, 53, 0.015)');
+
+                ctx.beginPath();
+                ctx.moveTo(player.trail[0].x, chartH);
+                for (let i = 0; i < player.trail.length; i++) {
+                    ctx.lineTo(player.trail[i].x, player.trail[i].y);
+                }
+                ctx.lineTo(player.trail[player.trail.length - 1].x, chartH);
+                ctx.closePath();
+                ctx.fillStyle = areaGrad;
+                ctx.fill();
+
+                // Crisp continuous red line
+                ctx.beginPath();
+                ctx.moveTo(player.trail[0].x, player.trail[0].y);
+                for (let i = 1; i < player.trail.length; i++) {
+                    ctx.lineTo(player.trail[i].x, player.trail[i].y);
+                }
+                ctx.strokeStyle = '#ea4335';
+                ctx.lineWidth = 2.5;
+                ctx.lineJoin = 'round';
+                ctx.lineCap = 'round';
+                ctx.stroke();
+            }
+
+            // 5. Candlesticks (Flat-Modern Red & Green Trading Candles)
+            for (const c of candles) {
+                const topH = Math.max(0, c.gapY - c.gapH / 2);
+                const botY = c.gapY + c.gapH / 2;
+                const botH = Math.max(0, chartH - botY);
+
+                const fillCol = c.isGreen ? '#34a853' : '#ea4335';
+                const borderCol = c.isGreen ? '#1e8e3e' : '#c5221f';
+                const highlightCol = 'rgba(255, 255, 255, 0.22)';
+                const wickLen = 11;
+
+                // Top Candlestick
+                if (topH > 0) {
+                    // Wick extending downward from bottom tip
+                    ctx.strokeStyle = borderCol;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.moveTo(c.x + c.w / 2, topH);
+                    ctx.lineTo(c.x + c.w / 2, topH + wickLen);
+                    ctx.stroke();
+
+                    // Body
+                    ctx.fillStyle = fillCol;
+                    ctx.fillRect(c.x, -2, c.w, topH + 2);
+
+                    // Left-edge subtle highlight bar
+                    ctx.fillStyle = highlightCol;
+                    ctx.fillRect(c.x + 4, -2, 5, topH);
+
+                    // Crisp 2px border
+                    ctx.strokeStyle = borderCol;
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(c.x, -2, c.w, topH + 2);
+                }
+
+                // Bottom Candlestick
+                if (botH > 0) {
+                    // Wick extending upward from top tip
+                    ctx.strokeStyle = borderCol;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.moveTo(c.x + c.w / 2, botY);
+                    ctx.lineTo(c.x + c.w / 2, botY - wickLen);
+                    ctx.stroke();
+
+                    // Body
+                    ctx.fillStyle = fillCol;
+                    ctx.fillRect(c.x, botY, c.w, botH + 2);
+
+                    // Left-edge subtle highlight bar
+                    ctx.fillStyle = highlightCol;
+                    ctx.fillRect(c.x + 4, botY + 2, 5, botH);
+
+                    // Crisp 2px border
+                    ctx.strokeStyle = borderCol;
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(c.x, botY, c.w, botH + 2);
+                }
+            }
+
+            // 6. Player Live Red Dot with Pulsing Halo & White Inner Ring
+            // Shockwave ripples during Rupiah crash
+            for (const rp of ripples) {
+                ctx.beginPath();
+                ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(234, 67, 53, ${Math.max(0, rp.alpha)})`;
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+            }
+
+            // Rising red up-arrow particles (↑) during crash
+            for (const p of surgeParticles) {
+                ctx.fillStyle = `rgba(217, 48, 37, ${Math.max(0, p.alpha)})`;
+                ctx.font = `800 ${Math.round(p.size)}px Inter, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('↑', p.x, p.y);
+            }
+
+            const haloR = player.r + 7 + Math.sin(pulsePhase) * (surgeActiveTimer > 0 ? 5 : 2.5);
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, haloR, 0, Math.PI * 2);
+            ctx.fillStyle = surgeActiveTimer > 0 ? 'rgba(234, 67, 53, 0.36)' : 'rgba(234, 67, 53, 0.22)';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.r + 1.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.r - 0.5, 0, Math.PI * 2);
+            ctx.fillStyle = '#ea4335';
+            ctx.fill();
+
+            ctx.restore();
+
+            // 7. Clean Bottom X-Axis Baseline
+            ctx.strokeStyle = '#9aa0a6';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(0, Math.round(chartH) + 0.5);
+            ctx.lineTo(chartW, Math.round(chartH) + 0.5);
+            ctx.stroke();
+
+            // 8. Red Vignette Edge Flash when Rupiah crashes
+            if (vignetteAlpha > 0.01) {
+                const radGrad = ctx.createRadialGradient(
+                    W / 2, H / 2, Math.min(W, H) * 0.32,
+                    W / 2, H / 2, Math.max(W, H) * 0.72
+                );
+                radGrad.addColorStop(0, 'rgba(234, 67, 53, 0)');
+                radGrad.addColorStop(1, `rgba(234, 67, 53, ${vignetteAlpha.toFixed(3)})`);
+                ctx.fillStyle = radGrad;
+                ctx.fillRect(0, 0, W, H);
+            }
+
+            ctx.restore();
+        }
+
+        // =====================================================================
+        // 11. LIVE MINI YEAR GRAPH (1997 - 2026) & GAME OVER SUMMARY GRAPH
+        // =====================================================================
+        function drawHistoricalCurve(targetCtx, width, height, progressFloat) {
+            targetCtx.clearRect(0, 0, width, height);
+            const padX = 6;
+            const padY = 8;
+            const plotW = width - padX * 2;
+            const plotH = height - padY * 2;
+
+            const minRate = 2000;
+            const maxRate = 19000;
+            const count = HISTORICAL_YEARS.length;
+
+            const getPt = (i) => {
+                const x = padX + (i / (count - 1)) * plotW;
+                const normY = (HISTORICAL_YEARS[i].rate - minRate) / (maxRate - minRate);
+                const y = padY + plotH - normY * plotH;
+                return { x, y };
+            };
+
+            // Full 1997-2026 reference curve (muted gray)
+            targetCtx.beginPath();
+            for (let i = 0; i < count; i++) {
+                const p = getPt(i);
+                if (i === 0) targetCtx.moveTo(p.x, p.y);
+                else targetCtx.lineTo(p.x, p.y);
+            }
+            targetCtx.strokeStyle = '#dadce0';
+            targetCtx.lineWidth = 1.5;
+            targetCtx.stroke();
+
+            // Progressed portion (smooth fractional year position per 15-day candle)
+            const clampedFloat = Math.min(count - 1, Math.max(0, progressFloat));
+            const wholeIdx = Math.floor(clampedFloat);
+            const frac = clampedFloat - wholeIdx;
+            const pA = getPt(wholeIdx);
+            const pB = getPt(Math.min(count - 1, wholeIdx + 1));
+            const curPt = {
+                x: pA.x + (pB.x - pA.x) * frac,
+                y: pA.y + (pB.y - pA.y) * frac
+            };
+
+            targetCtx.beginPath();
+            const first = getPt(0);
+            targetCtx.moveTo(first.x, padY + plotH);
+            for (let i = 0; i <= wholeIdx; i++) {
+                const p = getPt(i);
+                targetCtx.lineTo(p.x, p.y);
+            }
+            targetCtx.lineTo(curPt.x, curPt.y);
+            targetCtx.lineTo(curPt.x, padY + plotH);
+            targetCtx.closePath();
+            targetCtx.fillStyle = 'rgba(234, 67, 53, 0.14)';
+            targetCtx.fill();
+
+            targetCtx.beginPath();
+            for (let i = 0; i <= wholeIdx; i++) {
+                const p = getPt(i);
+                if (i === 0) targetCtx.moveTo(p.x, p.y);
+                else targetCtx.lineTo(p.x, p.y);
+            }
+            targetCtx.lineTo(curPt.x, curPt.y);
+            targetCtx.strokeStyle = '#ea4335';
+            targetCtx.lineWidth = 2;
+            targetCtx.stroke();
+
+            // Glowing red dot at current 15-day position (larger pulse during surge)
+            const glowR = surgeActiveTimer > 0 ? 7.5 : 5.5;
+            targetCtx.beginPath();
+            targetCtx.arc(curPt.x, curPt.y, glowR, 0, Math.PI * 2);
+            targetCtx.fillStyle = surgeActiveTimer > 0 ? 'rgba(234, 67, 53, 0.42)' : 'rgba(234, 67, 53, 0.28)';
+            targetCtx.fill();
+
+            targetCtx.beginPath();
+            targetCtx.arc(curPt.x, curPt.y, 3, 0, Math.PI * 2);
+            targetCtx.fillStyle = '#ea4335';
+            targetCtx.fill();
+        }
+
+        function drawYearGraph() {
+            const rect = ygCanvas.getBoundingClientRect();
+            if (rect.width === 0) return;
+            drawHistoricalCurve(ygCtx, rect.width, rect.height, score / 24);
+        }
+
+        function drawSummaryGraph() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const rect = summaryCanvas.getBoundingClientRect();
+            if (rect.width === 0) return;
+            summaryCanvas.width = Math.floor(rect.width * dpr);
+            summaryCanvas.height = Math.floor(rect.height * dpr);
+            summaryCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            drawHistoricalCurve(summaryCtx, rect.width, rect.height, score / 24);
+        }
+
+        // =====================================================================
+        // 12. MAIN ANIMATION LOOP
+        // =====================================================================
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            resizeAll();
+            resetGame();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
