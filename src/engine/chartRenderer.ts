@@ -119,56 +119,53 @@ function drawTradingViewLevels(
     state: GameEngineState,
     chartH: number,
   ): void {
-    const { trail } = state.player;
-    if (trail.length < 2) return;
+    const { trailCandles, player } = state;
+    if (trailCandles.length === 0) return;
 
-    const getTrailY = (rate: number) =>
+    const getRateY = (rate: number) =>
       rateToY(rate, chartH, state.displayCenterRate, state.displaySpanRate);
 
-    // Subtle dashed trendline connecting start of visible trail to player
-    const firstPt = trail[0];
-    const firstY = getTrailY(firstPt.rate);
+    // Subtle dashed trendline connecting oldest visible candle to player
+    const firstCandle = trailCandles[0];
+    const firstY = getRateY(firstCandle.openRate);
     ctx.save();
-    ctx.strokeStyle = 'rgba(19, 23, 34, 0.35)';
+    ctx.strokeStyle = 'rgba(19, 23, 34, 0.32)';
     ctx.lineWidth = 1.1;
     ctx.setLineDash([5, 5]);
     ctx.beginPath();
-      ctx.moveTo(firstPt.x, firstY);
-      ctx.lineTo(state.player.x, state.player.y);
+    ctx.moveTo(firstCandle.x, firstY);
+    ctx.lineTo(player.x, player.y);
+    ctx.stroke();
+    ctx.restore();
+
+    // Render immutable TradingView candlesticks (fixed once behind the player)
+    const candleW = 8.5;
+    for (const tc of trailCandles) {
+      const yOpen = getRateY(tc.openRate);
+      const yClose = getRateY(tc.closeRate);
+      const yHigh = getRateY(tc.highRate) - tc.wickUpPx;
+      const yLow = getRateY(tc.lowRate) + tc.wickDownPx;
+      const isBullish = yClose <= yOpen; // Higher on screen = higher USD/IDR
+
+      const bodyTop = Math.min(yOpen, yClose);
+      const bodyH = Math.max(4, Math.abs(yClose - yOpen));
+
+      // Upper & lower wicks
+      ctx.strokeStyle = TV_TEXT;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(tc.x, Math.min(bodyTop, yHigh));
+      ctx.lineTo(tc.x, Math.max(bodyTop + bodyH, yLow));
       ctx.stroke();
-      ctx.restore();
 
-      // Render mini TradingView candlesticks along the player's price path
-      const step = 3;
-      const candleW = 4.5;
-      for (let i = step; i < trail.length; i += step) {
-        const prev = trail[i - step];
-        const curr = trail[i];
-        const yOpen = getTrailY(prev.rate);
-        const yClose = getTrailY(curr.rate);
-        const isBullish = yClose <= yOpen; // Higher on screen = higher USD/IDR
-
-        const top = Math.min(yOpen, yClose);
-        const bodyH = Math.max(2.5, Math.abs(yClose - yOpen));
-        const wickPad = 4 + ((i * 7) % 5);
-        const cx = curr.x;
-
-        // Wick
-        ctx.strokeStyle = TV_TEXT;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(cx, top - wickPad);
-        ctx.lineTo(cx, top + bodyH + wickPad);
-        ctx.stroke();
-
-        // Body
-        ctx.fillStyle = isBullish ? TV_GREEN : TV_RED;
-        ctx.fillRect(cx - candleW / 2, top, candleW, bodyH);
-        ctx.strokeStyle = TV_TEXT;
-        ctx.lineWidth = 0.8;
-        ctx.strokeRect(cx - candleW / 2, top, candleW, bodyH);
-      }
+      // Candle body
+      ctx.fillStyle = isBullish ? TV_GREEN : TV_RED;
+      ctx.fillRect(tc.x - candleW / 2, bodyTop, candleW, bodyH);
+      ctx.strokeStyle = TV_TEXT;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tc.x - candleW / 2, bodyTop, candleW, bodyH);
     }
+  }
 
     function drawCandlesticks(
       ctx: CanvasRenderingContext2D,

@@ -27,6 +27,16 @@ export interface TrailPoint {
   rate: number;
 }
 
+export interface TrailCandle {
+  x: number;
+  openRate: number;
+  closeRate: number;
+  highRate: number;
+  lowRate: number;
+  wickUpPx: number;
+  wickDownPx: number;
+}
+
 export interface PlayerState {
   x: number;
   y: number;
@@ -103,6 +113,11 @@ export interface GameEngineState {
   displayCenterRate: number;
   displaySpanRate: number;
   player: PlayerState;
+  trailCandles: TrailCandle[];
+  trailAccumDx: number;
+  trailOpenRate: number;
+  trailHighRate: number;
+  trailLowRate: number;
   candles: Candle[];
   yearMarkers: YearMarker[];
   spawnTimer: number;

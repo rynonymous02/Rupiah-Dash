@@ -6,7 +6,14 @@ import {
   getYearData,
 } from '@/data/historicalRates';
 import { lerp, rateToY, yToRate } from '@/lib/formatters';
-import type { GameEngineState, HudSnapshot, ViewportMetrics } from '@/types/game';
+import type {
+  GameEngineState,
+  HudSnapshot,
+  TrailCandle,
+  ViewportMetrics,
+} from '@/types/game';
+
+const TRAIL_CANDLE_STEP_PX = 18;
 
 export interface EngineCallbacks {
   onScore: () => void;
@@ -38,6 +45,22 @@ export function createInitialEngineState(metrics: ViewportMetrics): GameEngineSt
     trail.push({ x, y: playerY, rate: initialRate });
   }
 
+  const trailCandles: TrailCandle[] = [];
+  let seedRate = initialRate;
+  for (let x = TRAIL_CANDLE_STEP_PX; x <= playerX - TRAIL_CANDLE_STEP_PX; x += TRAIL_CANDLE_STEP_PX) {
+    const nextRate = seedRate + (Math.random() - 0.48) * 32;
+    trailCandles.push({
+      x,
+      openRate: seedRate,
+      closeRate: nextRate,
+      highRate: Math.max(seedRate, nextRate),
+      lowRate: Math.min(seedRate, nextRate),
+      wickUpPx: 5 + Math.random() * 10,
+      wickDownPx: 5 + Math.random() * 10,
+    });
+    seedRate = nextRate;
+  }
+
   return {
     gameState: 'START',
     score: 0,
@@ -62,6 +85,11 @@ export function createInitialEngineState(metrics: ViewportMetrics): GameEngineSt
       jumpForce: -365,
       trail,
     },
+    trailCandles,
+    trailAccumDx: 0,
+    trailOpenRate: seedRate,
+    trailHighRate: seedRate,
+    trailLowRate: seedRate,
     candles: [],
     yearMarkers: [
       {
@@ -318,12 +346,39 @@ export function updateEngine(
   }
 
   // Update player area-chart trail
+  const dx = speed * dt;
   for (let i = 0; i < state.player.trail.length; i++) {
-    state.player.trail[i].x -= speed * dt;
+    state.player.trail[i].x -= dx;
   }
   state.player.trail.push({ x: state.player.x, y: state.player.y, rate: liveRate });
   while (state.player.trail.length > 2 && state.player.trail[1].x < -20) {
     state.player.trail.shift();
+  }
+
+  // Scroll & freeze immutable TradingView trail candlesticks
+  for (let i = state.trailCandles.length - 1; i >= 0; i--) {
+    state.trailCandles[i].x -= dx;
+    if (state.trailCandles[i].x < -30) {
+      state.trailCandles.splice(i, 1);
+    }
+  }
+  state.trailHighRate = Math.max(state.trailHighRate, liveRate);
+  state.trailLowRate = Math.min(state.trailLowRate, liveRate);
+  state.trailAccumDx += dx;
+  if (state.trailAccumDx >= TRAIL_CANDLE_STEP_PX) {
+    state.trailCandles.push({
+      x: state.player.x - (state.trailAccumDx - TRAIL_CANDLE_STEP_PX),
+      openRate: state.trailOpenRate,
+      closeRate: liveRate,
+      highRate: state.trailHighRate,
+      lowRate: state.trailLowRate,
+      wickUpPx: 5 + Math.random() * 11,
+      wickDownPx: 5 + Math.random() * 11,
+    });
+    state.trailAccumDx -= TRAIL_CANDLE_STEP_PX;
+    state.trailOpenRate = liveRate;
+    state.trailHighRate = liveRate;
+    state.trailLowRate = liveRate;
   }
 
   // Spawn candlesticks
